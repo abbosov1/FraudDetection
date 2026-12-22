@@ -18,7 +18,20 @@ function input(r){return m.cols.map((k,i)=>{
  if(r[k]==null||String(r[k]).trim()===''||!Number.isFinite(+r[k])||(i===28&&+r[k]<0))throw Error(k+' qiymatini tekshiring')
  return ((i===28?Math.log1p(+r[k]):+r[k])-m.mean[i])/m.sd[i]
 })}
+
+$('#batch').insertAdjacentHTML('beforebegin',`<label>Bir smenada tekshirish mumkin bo‘lgan qatorlar<input id="capacity" type="number" value="25" min="1" max="10000" step="1" required></label><div id="workload" role="status"></div><button type="button" id="queueSave" class="compact" disabled>Navbat · CSV</button>`)
+function prioritize(){
+ const size=$('#capacity'),valid=size.checkValidity()
+ const hits=scored.filter(r=>r.score>=cut),take=valid?hits.slice(0,+size.value):[]
+ $('#queueSave').disabled=!take.length
+ $('#workload').textContent=!valid?'1 dan 10 000 gacha butun son kiriting.':scored.length?
+  `Navbatda ${take.length} ta · Sig‘madi ${hits.length-take.length} ta · Eng past tanlangan ball ${take.length?n(take.at(-1).score,5):'—'}`:'CSV yuklasangiz, chegaradan yuqori ballar bo‘yicha navbat tuziladi.'
+ $('#queueSave').onclick=()=>csv('queue.csv',take.map((x,i)=>({priority:i+1,...x,threshold:cut})))
+}
+$('#capacity').oninput=prioritize
+
 function render(){
+ prioritize()
  $('#cut').textContent=n(cut,4)
  const x=input(Object.fromEntries(new FormData($('#tx')))),p=prob(x)
  html('#summary',`<small>Model balli · 0 dan 1 gacha</small><b class="big">${n(p,5)}</b>${bar(p>=cut?'Tekshiruvga ajrating':'Chegaradan past',p,'')}<small>Bu ball firibgarlikning kalibrlangan ehtimoli emas.</small>`)
