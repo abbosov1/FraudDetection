@@ -1,0 +1,38 @@
+import {$,html,score,table,action,bar,load,readCSV,stat,notice,n,csv,pct} from './tools.js'
+const m=await load('model.json'),report=await load('report.json')
+html('#work',`<div class="split"><div class="panel stack"><h2>Tranzaksiya</h2>
+<div class="row"><button class="light sm" id="safe">Oddiy namuna</button><button class="light sm" id="risk">Yuqori ball namunasi</button></div>
+<small>Sun’iy misollar. V1–V28 anonim belgilar, ularni bankingizdagi oddiy ko‘chirmadan olib bo‘lmaydi. Karta raqami kiritmang.</small>
+<form id="tx" class="stack"><label>Amount · summa<input name="Amount" type="number" min="0" max="1000000000" step="any" required></label>
+<details><summary>V1 – V28 qiymatlari</summary><div class="fields">${m.cols.slice(0,-1).map(k=>`<label>${k}<input name="${k}" type="number" required step="any"></label>`).join('')}</div></details>
+<button>Ballni hisoblash →</button></form>
+<label>Tekshiruv chegarasi · <output id="cut"></output><input id="limit" type="range" min="0.001" step=".001" max=".999" value="${m.threshold}"></label><button id="restore" class="light sm">Sinov chegarasiga qaytish</button></div>
+<div class="panel stack"><div id="summary"></div><h2>Ballga ta’sir</h2><small>Har bir belgini alohida o‘quv to‘plamidagi o‘rtacha qiymatga almashtirganda ball qanchaga o‘zgaradi?</small><div id="importance"></div></div></div>
+<div class="panel stack"><div class="between"><h2>Tekshiruv navbati</h2><button id="sample" class="light sm">Namuna CSV</button></div>
+<label>V1–V28 va Amount · 10 000 qatorgacha<input type="file" id="file" accept=".csv"></label><div id="batch"></div><button id="download" hidden>Natijani CSV saqlash</button></div>
+<div class="panel"><h2>Vaqt bo‘yicha test</h2><div class="grid3">${stat('Topilgan holatlar',m.hits+' / '+m.positives)+stat('Tekshiruvga ajratildi',m.flagged)+stat('Xato signallar',m.flagged-m.hits)}</div><br>${bar('Brauzer · Gradient boosting',m.ap)+bar('Lokal · Isolation Forest',report.metrics.anomaly_ap)+bar('Lokal · O‘xshashlik grafigi',report.metrics.graph_ap)+bar('Lokal · Birlashtirilgan',report.metrics.pr_auc)}<small>Average precision. Tarixiy natijalar o‘zgarmas. Slayder faqat joriy misollar va CSV uchun.</small></div>`)
+const rows=m.examples.map(x=>Object.fromEntries(m.cols.map((k,i)=>[k,x[i]])))
+let scored=[],cut=m.threshold
+const prob=x=>1/(1+Math.exp(-score(m,x)))
+function input(r){return m.cols.map((k,i)=>{
+ if(r[k]==null||String(r[k]).trim()===''||!Number.isFinite(+r[k])||(i===28&&+r[k]<0))throw Error(k+' qiymatini tekshiring')
+ return ((i===28?Math.log1p(+r[k]):+r[k])-m.mean[i])/m.sd[i]
+})}
+function render(){
+ $('#cut').textContent=n(cut,4)
+ const x=input(Object.fromEntries(new FormData($('#tx')))),p=prob(x)
+ html('#summary',`<small>Model balli · 0 dan 1 gacha</small><b class="big">${n(p,5)}</b>${bar(p>=cut?'Tekshiruvga ajrating':'Chegaradan past',p,'')}<small>Bu ball firibgarlikning kalibrlangan ehtimoli emas.</small>`)
+ const factors=x.map((a,i)=>{let v=x.slice();v[i]=0;return [m.cols[i],prob(v)-p]}).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))
+ html('#importance',table(['Belgi','Ball farqi'],factors.slice(0,5).map(([k,v])=>[k,(v>0?'+':'')+n(v,6)])))
+ const hits=scored.filter(r=>r.score>=cut)
+ html('#batch',scored.length?`<p>${scored.length} qatordan ${hits.length} tasi tekshiruvga ajratildi. Eng yuqori 50 ta ball ko‘rsatiladi.</p>`+table(['Qator','Amount','Ball','Holat'],scored.slice(0,50).map(r=>[r.row,r.amount,n(r.score,5),r.score>=cut?'Tekshirish':'Past'])):'')
+ $('#download').hidden=!scored.length
+}
+function fill(i){for(let [k,v] of Object.entries(rows[i]))$('#tx').elements[k].value=v;render()}
+$('#tx').onsubmit=action(render);$('#safe').onclick=()=>fill(0);$('#risk').onclick=()=>fill(1)
+$('#limit').oninput=action(()=>{cut=+$('#limit').value;render()})
+$('#restore').onclick=()=>{$('#limit').value=cut=m.threshold;render()}
+$('#sample').onclick=()=>csv('transactions.csv',rows)
+$('#file').onchange=action(async e=>{scored=[];render();let a=await readCSV(e.target.files[0]);scored=a.map((r,i)=>{try{return {row:i+1,amount:+r.Amount,score:prob(input(r))}}catch(x){throw Error((i+1)+'-qator · '+x.message)}}).sort((a,b)=>b.score-a.score);render();notice('CSV tekshirildi.')})
+$('#download').onclick=()=>csv('risk.csv',scored.map(r=>({...r,review:r.score>=cut,threshold:cut})))
+fill(0)
