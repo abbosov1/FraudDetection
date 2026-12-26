@@ -47,3 +47,13 @@ python experiment.py
 ## Manbalar
 
 - [data/cards.csv](https://storage.googleapis.com/download.tensorflow.org/data/creditcard.csv)
+
+## Tekshiruv navbatining haqiqiy qamrovi
+
+Tarixiy CSV faylga `Class` ustuni qo‘shing. Tasdiqlangan holat uchun 1, qolganiga 0 yozing. Smena limitini 1 ga o‘zgartiring. Navbat bo‘yicha topilgan va o‘tkazib yuborilgan holatlar, xato signallar, precision va recall yangilanadi. `Class` modelga berilmaydi.
+
+Brauzer ballari ikki saqlangan Python misoli bilan tekshirildi. Belgisiz faylga aniqlik hisoblanmaydi. Tarixiy natija joriy tranzaksiyani bloklash uchun asos bo‘la olmaydi.
+
+```bash
+node --test test_triage.mjs
+```

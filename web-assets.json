@@ -13,7 +13,8 @@
     "papaparse-license.txt",
     "papaparse.min.js",
     "report.json",
-    "tools.js"
+    "tools.js",
+    "triage.mjs"
   ],
   "assets": {}
 }
