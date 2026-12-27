@@ -9,10 +9,10 @@ html('#work',`<div class="split"><div class="panel stack"><h2>Tranzaksiya</h2>
 <label>Tekshiruv chegarasi · <output id="cut"></output><input id="limit" type="range" min="0.001" step=".001" max=".999" value="${m.threshold}"></label><button id="restore" class="light sm">Sinov chegarasiga qaytish</button></div>
 <div class="panel stack"><div id="summary"></div><h2>Ballga ta’sir</h2><small>Har bir belgini alohida o‘quv to‘plamidagi o‘rtacha qiymatga almashtirganda ball qanchaga o‘zgaradi?</small><div id="importance"></div></div></div>
 <div class="panel stack"><div class="between"><h2>Tekshiruv navbati</h2><button id="sample" class="light sm">Namuna CSV</button></div>
-<label>V1–V28 va Amount · 10 000 qatorgacha<input type="file" id="file" accept=".csv"></label><small>Tarixiy tekshiruv uchun ixtiyoriy Class ustunida har bir qatorga 0 yoki 1 yozing. Bu ustun ballga ta’sir qilmaydi.</small><div id="batch"></div><button id="download" hidden>Natijani CSV saqlash</button></div>
+<label>V1–V28 va Amount · 10 000 qatorgacha<input type="file" id="file" accept=".csv"></label><small>Tarixiy tekshiruv uchun ixtiyoriy Class ustunida har bir qatorga 0 yoki 1 yozing. Bu ustun ballga ta’sir qilmaydi. Qator raqami — CSV sarlavhasidan keyingi asl yozuv tartibi (bo‘sh yozuvlar ham sanaladi, qo‘shtirnoq ichidagi yangi qator bitta yozuv).</small><div id="batch"></div><button id="download" hidden>Natijani CSV saqlash</button></div>
 <div class="panel"><h2>Vaqt bo‘yicha test</h2><div class="grid3">${stat('Topilgan holatlar',m.hits+' / '+m.positives)+stat('Tekshiruvga ajratildi',m.flagged)+stat('Xato signallar',m.flagged-m.hits)}</div><br>${bar('Brauzer · Gradient boosting',m.ap)+bar('Lokal · Isolation Forest',report.metrics.anomaly_ap)+bar('Lokal · O‘xshashlik grafigi',report.metrics.graph_ap)+bar('Lokal · Birlashtirilgan',report.metrics.pr_auc)}<small>Average precision. Tarixiy natijalar o‘zgarmas. Slayder faqat joriy misollar va CSV uchun.</small></div>`)
 const rows=m.examples.map(x=>Object.fromEntries(m.cols.map((k,i)=>[k,x[i]])))
-let scored=[],cut=m.threshold
+let scored=[],cut=m.threshold,uploadId=0
 import {inputs,predict,rankRows,review} from './triage.mjs'
 const prob=x=>predict(m,x), input=r=>inputs(m,r)
 
@@ -53,6 +53,18 @@ $('#tx').onsubmit=action(render);$('#safe').onclick=()=>fill(0);$('#risk').oncli
 $('#limit').oninput=action(()=>{cut=+$('#limit').value;render()})
 $('#restore').onclick=()=>{$('#limit').value=cut=m.threshold;render()}
 $('#sample').onclick=()=>csv('transactions.csv',rows)
-$('#file').onchange=action(async e=>{scored=[];render();let a=await readCSV(e.target.files[0]);scored=rankRows(m,a);render();notice('CSV tekshirildi.')})
+$('#file').onchange=async e=>{
+ const file=e.target.files[0]
+ if(!file)return
+ const id=++uploadId
+ scored=[];render();notice('CSV yuklanmoqda.')
+ try{
+  const {rows,recordNumbers}=await readCSV(file,10000,{sourceRecords:true})
+  if(id!==uploadId)return
+  scored=rankRows(m,rows,recordNumbers);render();notice('CSV tekshirildi.')
+ }catch(error){
+  if(id===uploadId)notice(error.message,true)
+ }
+}
 $('#download').onclick=()=>csv('risk.csv',scored.map(r=>({...r,review:r.score>=cut,threshold:cut})))
 fill(0)
