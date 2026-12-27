@@ -1,4 +1,12 @@
 import unittest
+import contextlib
+import io
+import json
+import runpy
+import sys
+from types import SimpleNamespace
+from unittest.mock import patch
+import numpy as np
 from budget_eval import budget_metrics, compare_budget
 
 class BudgetEvaluation(unittest.TestCase):
@@ -32,4 +40,22 @@ class BudgetEvaluation(unittest.TestCase):
             with self.subTest(args=args):
                 with self.assertRaises(ValueError):
                     budget_metrics(*args)
+    def test_actual_cli_serializes_numpy_scores_without_row_export(self):
+        def train():
+            return {"metrics": {"records": 4}, "equal_budget": compare_budget(
+                {"graph": np.array([.9,.8,.8,.8])}, np.array([0,0,1,1]), 2),
+                "queue": [{"synthetic": "must not be exported"}]}
+        experiment = SimpleNamespace(ASSETS={"synthetic": {}},
+                                     materialize=lambda key, check=False: print("progress"))
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.dict(sys.modules, {"experiment": experiment,
+                                       "fraud": SimpleNamespace(train=train)}), \
+             contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            runpy.run_module("aggregate_eval", run_name="__main__")
+        report = json.loads(stdout.getvalue())
+        self.assertEqual(set(report), {"metrics", "equal_budget"})
+        self.assertEqual(report["equal_budget"]["graph"]["tied_at_boundary"], 3)
+        self.assertEqual(report["equal_budget"]["graph"]["reviewed_at_boundary"], 1)
+        self.assertIn("progress", stderr.getvalue())
+
 if __name__=="__main__":unittest.main()
