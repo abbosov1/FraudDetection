@@ -18,3 +18,5 @@ jobs:
           node-version: '22'
       - run: python -m compileall -q . && python -m unittest -v test_web
       - run: node --input-type=module --check <webapp/app.js && node --input-type=module --check <webapp/tools.js
+
+      - run: node --test test_triage.mjs test_csv_provenance.mjs

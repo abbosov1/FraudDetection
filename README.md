@@ -52,8 +52,10 @@ python experiment.py
 
 Tarixiy CSV faylga `Class` ustuni qo‘shing. Tasdiqlangan holat uchun 1, qolganiga 0 yozing. Smena limitini 1 ga o‘zgartiring. Navbat bo‘yicha topilgan va o‘tkazib yuborilgan holatlar, xato signallar, precision va recall yangilanadi. `Class` modelga berilmaydi.
 
+CSV jadvali, `risk.csv` va `queue.csv` dagi `row` — sarlavhadan keyingi asl mantiqiy yozuv raqami. Bo‘sh yozuv ham sanaladi, qo‘shtirnoq ichidagi yangi qator alohida yozuv sanalmaydi. Fayl yangidan tanlansa, eski natijalar eksport qilinmaydi; oldingi kechikkan yuklash natijasi yangi faylni almashtirmaydi. Noto‘g‘ri qator aniqlansa, butun batch tekshirilmaydi.
+
 Brauzer ballari ikki saqlangan Python misoli bilan tekshirildi. Belgisiz faylga aniqlik hisoblanmaydi. Tarixiy natija joriy tranzaksiyani bloklash uchun asos bo‘la olmaydi.
 
 ```bash
-node --test test_triage.mjs
+node --test test_triage.mjs test_csv_provenance.mjs
 ```
