@@ -1,0 +1,19 @@
+name: Review budget evaluation
+on:
+  push:
+    branches: [main, 'dot/equal-review-budget-20261227']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6
+      - run: python -m unittest test_budget_eval
+      - run: python -m compileall -q fraud.py budget_eval.py aggregate_eval.py
