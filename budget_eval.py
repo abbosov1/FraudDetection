@@ -20,8 +20,8 @@ def budget_metrics(scores, labels, capacity):
     found = sum(int(labels[i]) for i in selected)
     positives = sum(int(y) for y in labels)
     boundary = scores[selected[-1]]
-    tied = sum(s == boundary for s in scores)
-    selected_tied = sum(scores[i] == boundary for i in selected)
+    tied = sum(int(s == boundary) for s in scores)
+    selected_tied = sum(int(scores[i] == boundary) for i in selected)
     return dict(capacity=int(capacity), reviewed=len(selected), positives=positives,
                 found=found, false_alarms=len(selected)-found, missed=positives-found,
                 precision=found/len(selected), recall=found/positives if positives else None,
