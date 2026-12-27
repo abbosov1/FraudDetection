@@ -1,7 +1,7 @@
 name: Review budget evaluation
 on:
   push:
-    branches: [main, 'dot/equal-review-budget-20261227']
+    branches: [main, 'dot/equal-review-budget-20261227', 'dot/temporal-review-batches-20261227']
   pull_request:
 permissions:
   contents: read
