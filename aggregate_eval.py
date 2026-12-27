@@ -14,7 +14,8 @@ def main():
             materialize(key, check=True)
         from fraud import train
         result = train()
-    print(json.dumps({"metrics": result["metrics"], "equal_budget": result["equal_budget"]},
+    print(json.dumps({"metrics": result["metrics"], "equal_budget": result["equal_budget"],
+                      "temporal_budget": result["temporal_budget"]},
                      indent=2, allow_nan=False))
 
 if __name__ == "__main__":
