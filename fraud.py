@@ -1,6 +1,7 @@
 """Anonymous fraud triage. Scores are for historical replay, not automatic declines."""
 
 from pathlib import Path
+from budget_eval import compare_budget
 
 import numpy as np
 import pandas as pd
@@ -54,7 +55,12 @@ def train():
     threshold = float(np.quantile(val, 0.998))
     hit = test >= threshold
     ap = lambda v: round(float(average_precision_score(y[b:], v)), 5)
-    top = np.argsort(-test)[:80]
+    # Pre-existing 80-row operator queue, frozen for like-for-like historical evaluation.
+    capacity = 80
+    equal_budget = compare_budget({"combined": test, "tree": prob[b - a :],
+                                  "anomaly": anomaly[b - a :], "graph": graph[b - a :]},
+                                 y[b:], capacity)
+    top = np.argsort(-test, kind="stable")[:capacity]
     idx = b + top
     metrics = dict(
         records=len(d),
@@ -74,6 +80,7 @@ def train():
     )
     return dict(
         metrics=metrics,
+        equal_budget=equal_budget,
         queue=[
             dict(
                 rank=i + 1,
