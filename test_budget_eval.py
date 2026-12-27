@@ -7,7 +7,7 @@ import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 import numpy as np
-from budget_eval import budget_metrics, compare_budget
+from budget_eval import budget_metrics, compare_budget, temporal_budget_metrics, compare_temporal_budget
 
 class BudgetEvaluation(unittest.TestCase):
     def test_comparable_review_budget(self):
@@ -44,6 +44,8 @@ class BudgetEvaluation(unittest.TestCase):
         def train():
             return {"metrics": {"records": 4}, "equal_budget": compare_budget(
                 {"graph": np.array([.9,.8,.8,.8])}, np.array([0,0,1,1]), 2),
+                "temporal_budget": compare_temporal_budget({"graph": np.array([.9,.8,.8,.8])},
+                    np.array([0,0,1,1]), np.array([1,1,4,4]), 2, 2),
                 "queue": [{"synthetic": "must not be exported"}]}
         experiment = SimpleNamespace(ASSETS={"synthetic": {}},
                                      materialize=lambda key, check=False: print("progress"))
@@ -53,9 +55,42 @@ class BudgetEvaluation(unittest.TestCase):
              contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             runpy.run_module("aggregate_eval", run_name="__main__")
         report = json.loads(stdout.getvalue())
-        self.assertEqual(set(report), {"metrics", "equal_budget"})
+        self.assertEqual(set(report), {"metrics", "equal_budget", "temporal_budget"})
         self.assertEqual(report["equal_budget"]["graph"]["tied_at_boundary"], 3)
         self.assertEqual(report["equal_budget"]["graph"]["reviewed_at_boundary"], 1)
+        self.assertEqual(report["temporal_budget"]["graph"]["windows"], 2)
         self.assertIn("progress", stderr.getvalue())
+
+
+    def test_global_oracle_is_not_same_as_batch_budget(self):
+        scores=[.9,.8,.2,.1]
+        labels=[1,1,0,0]
+        self.assertEqual(budget_metrics(scores,labels,2)["found"],2)
+        report=temporal_budget_metrics(scores,labels,[0,1,9,10],2,2)
+        self.assertEqual((report["found"],report["false_alarms"],report["missed"]),(1,1,1))
+        self.assertEqual(report["reviewed"],2)
+
+    def test_empty_buckets_do_not_borrow_and_ties_are_stable(self):
+        report=temporal_budget_metrics([.9,.9,.1,.2],[0,1,1,1],[0,0,0,9],4,4)
+        self.assertEqual(report["empty_windows"],2)
+        self.assertEqual(report["unused_capacity"],2)
+        self.assertEqual(report["found"],1)
+        self.assertEqual(report["no_positive_windows"],2)
+        self.assertEqual(report["reviewed"],2)
+        self.assertNotIn("times",report)
+
+    def test_zero_span_and_no_positives(self):
+        report=temporal_budget_metrics([.9,.8],[0,0],[7,7],4,2)
+        self.assertEqual(report["reviewed"],2)
+        self.assertEqual(report["unused_capacity"],2)
+        self.assertEqual(report["empty_windows"],1)
+        self.assertIsNone(report["recall"])
+
+    def test_bad_window_input(self):
+        for args in [([.1],[1],[float("nan")],2,2),([.1,.2],[0,1],[2,1],2,2),
+                     ([.1],[0],[1],2,3),([.1],[0],[1],True,1),
+                     ([.1],[2],[1],2,2),([.1],[0],[1,2],2,2)]:
+            with self.subTest(args=args),self.assertRaises(ValueError):
+                temporal_budget_metrics(*args)
 
 if __name__=="__main__":unittest.main()
