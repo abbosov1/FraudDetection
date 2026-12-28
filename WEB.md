@@ -6,6 +6,8 @@ Anonim tranzaksiyalarni CSV orqali tekshiring. Xavf chegarasini o‘zgartiring v
 
 Rank anonymous transactions from CSV, tune the review threshold and export a queue for manual review.
 
+The single-transaction score and feature contributions are cleared as soon as any numeric field changes. Invalid values are not scored; press the calculate button for a valid edited transaction, or select a synthetic example to restore a scored example. The independent uploaded CSV queue and its exports remain available when applicable. Scores are not calibrated fraud probabilities or financial decisions.
+
 ## Run the web app
 
 Python 3.11+ and curl are sufficient. Run from the repository root.

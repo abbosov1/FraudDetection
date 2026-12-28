@@ -12,7 +12,7 @@ html('#work',`<div class="split"><div class="panel stack"><h2>Tranzaksiya</h2>
 <label>V1–V28 va Amount · 10 000 qatorgacha<input type="file" id="file" accept=".csv"></label><small>Tarixiy tekshiruv uchun ixtiyoriy Class ustunida har bir qatorga 0 yoki 1 yozing. Bu ustun ballga ta’sir qilmaydi. Qator raqami — CSV sarlavhasidan keyingi asl yozuv tartibi (bo‘sh yozuvlar ham sanaladi, qo‘shtirnoq ichidagi yangi qator bitta yozuv).</small><div id="batch"></div><button id="download" hidden>Natijani CSV saqlash</button></div>
 <div class="panel"><h2>Vaqt bo‘yicha test</h2><div class="grid3">${stat('Topilgan holatlar',m.hits+' / '+m.positives)+stat('Tekshiruvga ajratildi',m.flagged)+stat('Xato signallar',m.flagged-m.hits)}</div><br>${bar('Brauzer · Gradient boosting',m.ap)+bar('Lokal · Isolation Forest',report.metrics.anomaly_ap)+bar('Lokal · O‘xshashlik grafigi',report.metrics.graph_ap)+bar('Lokal · Birlashtirilgan',report.metrics.pr_auc)}<small>Average precision. Tarixiy natijalar o‘zgarmas. Slayder faqat joriy misollar va CSV uchun.</small></div>`)
 const rows=m.examples.map(x=>Object.fromEntries(m.cols.map((k,i)=>[k,x[i]])))
-let scored=[],cut=m.threshold,uploadId=0
+let scored=[],cut=m.threshold,uploadId=0,txDirty=false
 import {inputs,predict,rankRows,review} from './triage.mjs'
 const prob=x=>predict(m,x), input=r=>inputs(m,r)
 
@@ -40,16 +40,23 @@ function render(){
  prioritize()
  renderBatch()
  $('#cut').textContent=n(cut,4)
+ renderSingle()
+}
+function renderSingle(){
  if(!$('#tx').checkValidity()){
   html('#summary','Tranzaksiya qiymatlarini tekshiring.');html('#importance','');return
+ }
+ if(txDirty){
+  html('#summary','Qiymatlar o‘zgardi. Ballni qayta hisoblang.');html('#importance','');return
  }
  const x=input(Object.fromEntries(new FormData($('#tx')))),p=prob(x)
  html('#summary',`<small>Model balli · 0 dan 1 gacha</small><b class="big">${n(p,5)}</b>${bar(p>=cut?'Tekshiruvga ajrating':'Chegaradan past',p,'')}<small>Bu ball firibgarlikning kalibrlangan ehtimoli emas.</small>`)
  const factors=x.map((a,i)=>{let v=x.slice();v[i]=0;return [m.cols[i],prob(v)-p]}).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))
  html('#importance',table(['Belgi','Ball farqi'],factors.slice(0,5).map(([k,v])=>[k,(v>0?'+':'')+n(v,6)])))
 }
-function fill(i){for(let [k,v] of Object.entries(rows[i]))$('#tx').elements[k].value=v;render()}
-$('#tx').onsubmit=action(render);$('#safe').onclick=()=>fill(0);$('#risk').onclick=()=>fill(1)
+function fill(i){for(let [k,v] of Object.entries(rows[i]))$('#tx').elements[k].value=v;txDirty=false;render()}
+$('#tx').oninput=()=>{txDirty=true;renderSingle()}
+$('#tx').onsubmit=action(()=>{if($('#tx').checkValidity())txDirty=false;render()});$('#safe').onclick=()=>fill(0);$('#risk').onclick=()=>fill(1)
 $('#limit').oninput=action(()=>{cut=+$('#limit').value;render()})
 $('#restore').onclick=()=>{$('#limit').value=cut=m.threshold;render()}
 $('#sample').onclick=()=>csv('transactions.csv',rows)

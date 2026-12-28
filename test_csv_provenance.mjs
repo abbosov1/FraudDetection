@@ -13,7 +13,7 @@ runInNewContext(read('./webapp/papaparse.min.js'),{module:papaModule,exports:pap
 globalThis.Papa=papaModule.exports
 const toolsURL=url(read('./webapp/tools.js'))
 const triageURL=url(read('./webapp/triage.mjs').replace("'./tools.js'",JSON.stringify(toolsURL)))
-const triage=await import(triageURL), {readCSV}=await import(toolsURL)
+const triage=await import(triageURL), {readCSV,n,table,bar}=await import(toolsURL)
 const rows=m.examples.map((values,i)=>Object.fromEntries([...m.cols.map((k,j)=>[k,values[j]]),['Class',String(i)]]))
 const cols=[...m.cols,'Class','Note']
 const pack=(r,note='')=>Papa.unparse({fields:cols,data:[[...m.cols.map(k=>r[k]),r.Class,note]]},{header:false})
@@ -25,15 +25,20 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve
 let sequence=0
 async function app(){
  const els=new Map(),downloads=[],blobs=new Map(),files=Object.fromEntries(m.cols.map(k=>[k,{value:''}]))
+ let formReads=0
  const element=id=>{
   if(!els.has(id))els.set(id,{id,hidden:false,disabled:false,innerHTML:'',textContent:'',className:'',value:'',tagName:'DIV',insertAdjacentHTML(){}})
   return els.get(id)
  }
- const form=element('#tx');form.elements=files;form.checkValidity=()=>true
+ const form=element('#tx');form.elements=files
+ // Model native required numeric and Amount min/max constraints; actual browser
+ // invalid submission is checked separately during staged Chromium testing.
+ form.checkValidity=()=>m.cols.every(k=>String(files[k].value??'').trim()!==''&&Number.isFinite(Number(files[k].value))&&
+  (k!=='Amount'||(+files[k].value>=0&&+files[k].value<=1e9)))
  const cap=element('#capacity');cap.checkValidity=()=>true;cap.valueAsNumber=100
  const slider=element('#limit');slider.value=String(m.threshold)
  globalThis.document={querySelector:element,createElement:()=>({click(){downloads.push({name:this.download,blob:blobs.get(this.href)})}})}
- globalThis.FormData=class{constructor(f){return Object.entries(f.elements).map(([k,v])=>[k,v.value])}}
+ globalThis.FormData=class{constructor(f){formReads++;return Object.entries(f.elements).map(([k,v])=>[k,v.value])}}
  globalThis.fetch=async name=>({ok:true,json:async()=>name==='model.json'?m:report})
  globalThis.URL.createObjectURL=blob=>{const name='blob:'+blobs.size;blobs.set(name,blob);return name}
  globalThis.URL.revokeObjectURL=()=>{}
@@ -46,9 +51,11 @@ async function app(){
   assert.equal(element(button).hidden,false)
   element(button).onclick()
   const result=downloads.at(-1), text=await result.blob.text()
-  return {name:result.name,rows:Papa.parse(text,{header:true,skipEmptyLines:true}).data}
+  return {name:result.name,text,rows:Papa.parse(text,{header:true,skipEmptyLines:true}).data}
  }
- return {element,upload,exported}
+  const edit=(k,value)=>{files[k].value=value;form.oninput?.({target:files[k]})}
+ const submit=async()=>{if(!form.checkValidity())return false;await form.onsubmit({preventDefault(){}});return true}
+ return {element,upload,exported,edit,submit,formReads:()=>formReads,fields:files}
 }
 test('ordinary valid rows retain reference model scores, labels, and ranking',async()=>{
  const a=await app();await a.upload(file(head+'\r\n'+pack(rows[0])+'\r\n'+pack(rows[1])))
@@ -122,4 +129,102 @@ test('existing malformed, duplicate-header and size limits remain fail-closed',a
 test('source indices must be ordered positive integers and never read from CSV fields',()=>{
  for(const numbers of [[1,1],[2,1],[0,1],[1,2.2],[1]])assert.throws(()=>triage.rankRows(m,rows,numbers))
  assert.deepEqual(triage.rankRows(m,rows.map(r=>({...r,row:'999'})),[1,4]).map(r=>r.row).sort((a,b)=>a-b),[1,4])
+})
+
+function assertSingle(a,cut){
+ const x=triage.inputs(m,Object.fromEntries(m.cols.map(k=>[k,a.fields[k].value]))),p=triage.predict(m,x)
+ const expected='<small>Model balli · 0 dan 1 gacha</small><b class="big">'+n(p,5)+'</b>'+
+  bar(p>=cut?'Tekshiruvga ajrating':'Chegaradan past',p,'')+'<small>Bu ball firibgarlikning kalibrlangan ehtimoli emas.</small>'
+ const factors=x.map((v,i)=>{const replaced=x.slice();replaced[i]=0;return [m.cols[i],triage.predict(m,replaced)-p]})
+  .sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))
+ assert.equal(a.element('#summary').innerHTML,expected)
+ assert.equal(a.element('#importance').innerHTML,table(['Belgi','Ball farqi'],factors.slice(0,5).map(([k,v])=>[k,(v>0?'+':'')+n(v,6)])))
+ return p
+}
+function pendingSingle(a){
+ assert.equal(a.element('#summary').innerHTML,'Qiymatlar o‘zgardi. Ballni qayta hisoblang.')
+ assert.equal(a.element('#importance').innerHTML,'')
+}
+function invalidSingle(a){
+ assert.equal(a.element('#summary').innerHTML,'Tranzaksiya qiymatlarini tekshiring.')
+ assert.equal(a.element('#importance').innerHTML,'')
+}
+const threshold=async(a,value)=>{
+ a.element('#limit').value=String(value)
+ await a.element('#limit').oninput({preventDefault(){}})
+}
+test('sample, threshold and restore keep the original exact scores and factors',async()=>{
+ const a=await app()
+ assert.ok(Math.abs(assertSingle(a,m.threshold)-m.expected[0])<1e-12)
+ a.element('#risk').onclick()
+ assert.ok(Math.abs(assertSingle(a,m.threshold)-m.expected[1])<1e-12)
+ await threshold(a,.999);assert.ok(Math.abs(assertSingle(a,.999)-m.expected[1])<1e-12)
+ a.element('#restore').onclick();assert.ok(Math.abs(assertSingle(a,m.threshold)-m.expected[1])<1e-12)
+})
+test('all 29 numeric input edits invalidate prior results until valid submit',async()=>{
+ const a=await app()
+ for(const k of m.cols){
+  a.element('#safe').onclick()
+  const before=a.formReads()
+  a.edit(k,Number(a.fields[k].value)+.125)
+  pendingSingle(a);assert.equal(a.formReads(),before,k)
+  assert.equal(await a.submit(),true,k)
+  assert.equal(a.formReads(),before+1,k)
+  assertSingle(a,m.threshold)
+ }
+})
+test('all 29 blank fields and invalid limits clear old result without scoring',async()=>{
+ const a=await app()
+ for(const [k,value] of [...m.cols.map(k=>[k,'']),['Amount',-1],['Amount',1e9+1],['V1','Infinity'],['V2','NaN']]){
+  a.element('#risk').onclick()
+  const before=a.formReads()
+  a.edit(k,value)
+  invalidSingle(a);assert.equal(await a.submit(),false,k)
+  await threshold(a,.999);invalidSingle(a)
+  a.element('#restore').onclick();invalidSingle(a)
+  assert.equal(a.formReads(),before,k)
+ }
+})
+test('dirty valid form is not scored by threshold changes or restore; sample and submit recover',async()=>{
+ const a=await app()
+ a.edit('V3',2);const before=a.formReads();pendingSingle(a)
+ await threshold(a,.75);pendingSingle(a)
+ a.element('#restore').onclick();pendingSingle(a)
+ assert.equal(a.formReads(),before)
+ await threshold(a,.5);pendingSingle(a)
+ assert.equal(await a.submit(),true);assertSingle(a,.5)
+ a.edit('Amount','');invalidSingle(a)
+ a.element('#risk').onclick()
+ assert.ok(Math.abs(assertSingle(a,.5)-m.expected[1])<1e-12)
+})
+test('valid batch CSV scores and complete exports survive dirty single-form edits',async()=>{
+ const a=await app()
+ await a.upload(file(gapped));await threshold(a,.001)
+ const original=await a.exported('#download'),queue=await a.exported('#queueSave')
+ const reads=a.formReads();a.edit('V28',2);pendingSingle(a)
+ assert.deepEqual(await a.exported('#download'),original)
+ assert.deepEqual(await a.exported('#queueSave'),queue)
+ await threshold(a,.5);pendingSingle(a)
+ const reranked=await a.exported('#download'),requeued=await a.exported('#queueSave')
+ assert.deepEqual(reranked.rows.map(r=>[r.row,r.score,r.label]),original.rows.map(r=>[r.row,r.score,r.label]))
+ assert.equal(requeued.rows.length,1);assert.equal(+requeued.rows[0].row,4)
+ assert.ok(Math.abs(+requeued.rows[0].score-m.expected[1])<1e-12)
+ assert.equal(a.formReads(),reads)
+})
+test('dirty form remains pending through async batch success, stale results and errors',async()=>{
+ const a=await app();a.edit('V3',2);const reads=a.formReads()
+ const old=deferred(),waiting=a.upload(old.file)
+ pendingSingle(a);assert.equal(a.element('#download').hidden,true)
+ await a.upload(file(simple(rows[1])));pendingSingle(a)
+ old.resolve(simple(rows[0]));await waiting;pendingSingle(a)
+ assert.ok(Math.abs(+((await a.exported('#download')).rows[0].score)-m.expected[1])<1e-12)
+ const oldError=deferred(),previous=a.upload(oldError.file)
+ await a.upload(file(simple(rows[1])));oldError.reject(Error('old fixture error'));await previous
+ pendingSingle(a);assert.equal(a.element('#notice').className,'')
+ const current=deferred(),now=a.upload(current.file);current.reject(Error('current fixture error'));await now
+ pendingSingle(a);assert.equal(a.element('#download').hidden,true);assert.equal(a.element('#queueSave').disabled,true)
+ a.edit('Amount','');invalidSingle(a)
+ await a.upload(file(simple(rows[1])));invalidSingle(a)
+ assert.ok(Math.abs(+((await a.exported('#download')).rows[0].score)-m.expected[1])<1e-12)
+ assert.equal(a.formReads(),reads)
 })
