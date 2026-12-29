@@ -6,13 +6,15 @@ html('#work',`<div class="split"><div class="panel stack"><h2>Tranzaksiya</h2>
 <form id="tx" class="stack"><label>Amount · summa<input name="Amount" type="number" min="0" max="1000000000" step="any" required></label>
 <details><summary>V1 – V28 qiymatlari</summary><div class="fields">${m.cols.slice(0,-1).map(k=>`<label>${k}<input name="${k}" type="number" required step="any"></label>`).join('')}</div></details>
 <button>Ballni hisoblash →</button></form>
-<label>Tekshiruv chegarasi · <output id="cut"></output><input id="limit" type="range" min="0.001" step=".001" max=".999" value="${m.threshold}"></label><button id="restore" class="light sm">Sinov chegarasiga qaytish</button></div>
+<div role="status">Faol tekshiruv chegarasi · <output id="cut"></output></div>
+<label>Maxsus slayder · <output id="slider-cut"></output><input id="limit" type="range" min="0.001" step=".001" max=".999" value="${m.threshold}" aria-describedby="slider-state"></label>
+<small id="slider-state"></small><button type="button" id="apply-limit" class="light sm">Slayder chegarasini qo‘llash</button><button id="restore" class="light sm">Sinov chegarasiga qaytish</button></div>
 <div class="panel stack"><div id="summary"></div><h2>Ballga ta’sir</h2><small>Har bir belgini alohida o‘quv to‘plamidagi o‘rtacha qiymatga almashtirganda ball qanchaga o‘zgaradi?</small><div id="importance"></div></div></div>
 <div class="panel stack"><div class="between"><h2>Tekshiruv navbati</h2><button id="sample" class="light sm">Namuna CSV</button></div>
 <label>V1–V28 va Amount · 10 000 qatorgacha<input type="file" id="file" accept=".csv"></label><small>Tarixiy tekshiruv uchun ixtiyoriy Class ustunida har bir qatorga 0 yoki 1 yozing. Bu ustun ballga ta’sir qilmaydi. Qator raqami — CSV sarlavhasidan keyingi asl yozuv tartibi (bo‘sh yozuvlar ham sanaladi, qo‘shtirnoq ichidagi yangi qator bitta yozuv).</small><div id="batch"></div><button id="download" hidden>Natijani CSV saqlash</button></div>
 <div class="panel"><h2>Vaqt bo‘yicha test</h2><div class="grid3">${stat('Topilgan holatlar',m.hits+' / '+m.positives)+stat('Tekshiruvga ajratildi',m.flagged)+stat('Xato signallar',m.flagged-m.hits)}</div><br>${bar('Brauzer · Gradient boosting',m.ap)+bar('Lokal · Isolation Forest',report.metrics.anomaly_ap)+bar('Lokal · O‘xshashlik grafigi',report.metrics.graph_ap)+bar('Lokal · Birlashtirilgan',report.metrics.pr_auc)}<small>Average precision. Tarixiy natijalar o‘zgarmas. Slayder faqat joriy misollar va CSV uchun.</small></div>`)
 const rows=m.examples.map(x=>Object.fromEntries(m.cols.map((k,i)=>[k,x[i]])))
-let scored=[],cut=m.threshold,uploadId=0,txDirty=false
+let scored=[],cut=m.threshold,uploadId=0,txDirty=false,historicalCut=true
 import {inputs,predict,rankRows,review} from './triage.mjs'
 const prob=x=>predict(m,x), input=r=>inputs(m,r)
 
@@ -39,7 +41,10 @@ function renderBatch(){
 function render(){
  prioritize()
  renderBatch()
- $('#cut').textContent=n(cut,4)
+ $('#cut').textContent=(historicalCut?'Sinov (aniq) · ':'Maxsus · ')+String(cut)
+ $('#slider-cut').textContent=$('#limit').value
+ $('#slider-state').textContent=historicalCut?'Slayder qiymati hozir faol emas. Uni suring yoki qo‘llash tugmasini bosing.':'Slayderdagi maxsus chegara faol.'
+ $('#apply-limit').disabled=!historicalCut
  renderSingle()
 }
 function renderSingle(){
@@ -57,8 +62,10 @@ function renderSingle(){
 function fill(i){for(let [k,v] of Object.entries(rows[i]))$('#tx').elements[k].value=v;txDirty=false;render()}
 $('#tx').oninput=()=>{txDirty=true;renderSingle()}
 $('#tx').onsubmit=action(()=>{if($('#tx').checkValidity())txDirty=false;render()});$('#safe').onclick=()=>fill(0);$('#risk').onclick=()=>fill(1)
-$('#limit').oninput=action(()=>{cut=+$('#limit').value;render()})
-$('#restore').onclick=()=>{$('#limit').value=cut=m.threshold;render()}
+function applyCustomCut(){historicalCut=false;cut=+$('#limit').value;render()}
+$('#limit').oninput=action(applyCustomCut)
+$('#apply-limit').onclick=()=>{notice('');applyCustomCut()}
+$('#restore').onclick=()=>{historicalCut=true;$('#limit').value=cut=m.threshold;render()}
 $('#sample').onclick=()=>csv('transactions.csv',rows)
 $('#file').onchange=async e=>{
  const file=e.target.files[0]
