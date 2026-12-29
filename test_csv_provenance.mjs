@@ -228,3 +228,31 @@ test('dirty form remains pending through async batch success, stale results and 
  assert.ok(Math.abs(+((await a.exported('#download')).rows[0].score)-m.expected[1])<1e-12)
  assert.equal(a.formReads(),reads)
 })
+
+test('default threshold is exact while native rounded custom control requires explicit selection', async()=>{
+ const a=await app()
+ // Browser range sanitization reproduced here with a stub; Chromium test
+ // checks the actual native value and boundary score/export transitions.
+ a.element('#limit').value='0.199'
+ assert.equal(a.element('#cut').textContent,'Sinov (aniq) · '+String(m.threshold))
+ assert.equal(a.element('#apply-limit').disabled,false)
+ a.element('#apply-limit').onclick()
+ assert.equal(a.element('#cut').textContent,'Maxsus · 0.199')
+ assert.equal(a.element('#slider-cut').textContent,'0.199')
+ assert.equal(a.element('#apply-limit').disabled,true)
+ const fixture=JSON.parse(read('./threshold_fixture.json'))
+ await a.upload(file(simple({...fixture.row,Class:'1'})))
+ const risk=await a.exported('#download'), queue=await a.exported('#queueSave')
+ assert.equal(+risk.rows[0].score,fixture.score)
+ assert.equal(+risk.rows[0].threshold,fixture.custom)
+ assert.equal(risk.rows[0].review,'true')
+ assert.equal(+queue.rows[0].threshold,fixture.custom)
+ a.element('#restore').onclick()
+ assert.equal(a.element('#cut').textContent,'Sinov (aniq) · '+String(m.threshold))
+ assert.equal(a.element('#apply-limit').disabled,false)
+ assert.equal(a.element('#queueSave').disabled,true)
+ const reset=await a.exported('#download')
+ assert.equal(+reset.rows[0].score,fixture.score)
+ assert.equal(+reset.rows[0].threshold,m.threshold)
+ assert.equal(reset.rows[0].review,'false')
+})

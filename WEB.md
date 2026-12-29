@@ -8,6 +8,8 @@ Rank anonymous transactions from CSV, tune the review threshold and export a que
 
 The single-transaction score and feature contributions are cleared as soon as any numeric field changes. Invalid values are not scored; press the calculate button for a valid edited transaction, or select a synthetic example to restore a scored example. The independent uploaded CSV queue and its exports remain available when applicable. Scores are not calibrated fraud probabilities or financial decisions.
 
+The default/restored active cutoff is the exact stored historical validation threshold. The custom slider is rounded to its 0.001 step and is inactive until moved or expressly applied with its button. Both displayed decisions and risk/queue exports use the displayed active cutoff, not the inactive slider value.
+
 ## Run the web app
 
 Python 3.11+ and curl are sufficient. Run from the repository root.
