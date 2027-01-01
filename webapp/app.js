@@ -19,9 +19,14 @@ import {inputs,predict,rankRows,review} from './triage.mjs'
 const prob=x=>predict(m,x), input=r=>inputs(m,r)
 
 $('#batch').insertAdjacentHTML('beforebegin',`<label>Bir smenada tekshirish mumkin bo‘lgan qatorlar<input id="capacity" type="number" value="25" min="1" max="10000" step="1" required></label><div id="workload" role="status"></div><p id="verified" role="status"></p><button type="button" id="queueSave" class="compact" disabled>Navbat · CSV</button>`)
+function selection(){
+ const size=$('#capacity'),capacity=size.valueAsNumber
+ const valid=size.checkValidity()&&Number.isInteger(capacity)&&capacity>=1&&capacity<=10000
+ const result=review(scored,cut,valid?capacity:0)
+ return {...result,valid,capacity:valid?capacity:null,priorities:new Map(result.take.map((r,i)=>[r.row,i+1]))}
+}
 function prioritize(){
- const size=$('#capacity'),valid=size.checkValidity()
- const {hits,take,metrics}=review(scored,cut,valid?size.valueAsNumber:0)
+ const {hits,take,metrics,valid,capacity}=selection()
  const rate=x=>x===null?'—':pct(x,2)
  $('#verified').textContent=valid&&metrics?
    `CSV · Navbatda topildi ${metrics.found} / ${metrics.positives} · Xato signal ${metrics.falseAlarms} · O‘tkazib yuborildi ${metrics.missed} · Precision ${rate(metrics.precision)} · Recall ${rate(metrics.recall)}`:''
@@ -29,13 +34,13 @@ function prioritize(){
  $('#queueSave').disabled=!take.length
  $('#workload').textContent=!valid?'1 dan 10 000 gacha butun son kiriting.':scored.length?
   `Navbatda ${take.length} ta · Sig‘madi ${hits.length-take.length} ta · Eng past tanlangan ball ${take.length?n(take.at(-1).score,5):'—'}`:'CSV yuklasangiz, chegaradan yuqori ballar bo‘yicha navbat tuziladi.'
- $('#queueSave').onclick=()=>csv('queue.csv',take.map((x,i)=>({priority:i+1,...x,threshold:cut})))
+ $('#queueSave').onclick=()=>csv('queue.csv',take.map((x,i)=>({priority:i+1,...x,threshold:cut,queue_capacity:capacity})))
 }
-$('#capacity').oninput=prioritize
+$('#capacity').oninput=()=>{prioritize();renderBatch()}
 
 function renderBatch(){
- const hits=scored.filter(r=>r.score>=cut)
- html('#batch',scored.length?`<p>${scored.length} qatordan ${hits.length} tasi tekshiruvga ajratildi. Eng yuqori 50 ta ball ko‘rsatiladi.</p>`+table(['Qator','Amount','Ball','Holat'],scored.slice(0,50).map(r=>[r.row,r.amount,n(r.score,5),r.score>=cut?'Tekshirish':'Past'])):'')
+ const {hits,valid,priorities}=selection()
+ html('#batch',scored.length?`<p>${scored.length} qatordan ${hits.length} tasi chegaraga yetdi. Haqiqiy navbat sig‘im bilan cheklangan. Eng yuqori 50 ta ball ko‘rsatiladi.</p><small>Risk CSV: review — chegaraga yetgan; queued — navbatga tanlangan; queue_priority — navbat tartibi; queue_capacity — sig‘im. Sig‘im noto‘g‘ri bo‘lsa navbat maydonlari bo‘sh.</small>`+table(['Qator','Amount','Ball','Holat'],scored.slice(0,50).map(r=>[r.row,r.amount,n(r.score,5),r.score<cut?'Past':!valid?'Navbat noma’lum':priorities.has(r.row)?'Navbatda · '+priorities.get(r.row):'Chegaraga yetdi · sig‘madi'])):'')
  $('#download').hidden=!scored.length
 }
 function render(){
@@ -80,5 +85,8 @@ $('#file').onchange=async e=>{
   if(id===uploadId)notice(error.message,true)
  }
 }
-$('#download').onclick=()=>csv('risk.csv',scored.map(r=>({...r,review:r.score>=cut,threshold:cut})))
+$('#download').onclick=()=>{
+ const {valid,capacity,priorities}=selection()
+ csv('risk.csv',scored.map(r=>({...r,review:r.score>=cut,threshold:cut,queued:valid?priorities.has(r.row):null,queue_priority:valid?priorities.get(r.row)??null:null,queue_capacity:capacity})))
+}
 fill(0)
