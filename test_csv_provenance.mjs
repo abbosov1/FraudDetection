@@ -256,3 +256,38 @@ test('default threshold is exact while native rounded custom control requires ex
  assert.equal(+reset.rows[0].threshold,m.threshold)
  assert.equal(reset.rows[0].review,'false')
 })
+
+test('risk export distinguishes threshold eligibility from actual capacity-limited queue',async()=>{
+ const a=await app(),fixture=JSON.parse(read('./threshold_fixture.json'))
+ const data=head+'\r\n'+pack(rows[0])+'\r\n\r\n'+pack({...fixture.row,Class:'1'})+'\r\n'+pack(rows[1])
+ await a.upload(file(data));await threshold(a,.199)
+ const cap=a.element('#capacity')
+ const set=v=>{cap.valueAsNumber=v;cap.oninput()}
+ set(1)
+ let risk=(await a.exported('#download')).rows,queue=(await a.exported('#queueSave')).rows
+ assert.deepEqual(Array.from(risk,r=>[r.row,r.review,r.queued,r.queue_priority,r.queue_capacity]),[['4','true','true','1','1'],['3','true','false','','1'],['1','false','false','','1']])
+ assert.deepEqual(Array.from(queue,r=>[r.row,r.priority,r.queue_capacity]),[['4','1','1']])
+ assert.match(a.element('#batch').innerHTML,/Navbatda · 1/)
+ assert.match(a.element('#batch').innerHTML,/Chegaraga yetdi · sig‘madi/)
+ const original=Array.from(risk,r=>[r.row,r.amount,r.score,r.label,r.review,r.threshold])
+ set(2)
+ risk=(await a.exported('#download')).rows;queue=(await a.exported('#queueSave')).rows
+ assert.deepEqual(Array.from(queue,r=>[r.row,r.priority,r.queue_capacity]),[['4','1','2'],['3','2','2']])
+ assert.deepEqual(Array.from(risk,r=>[r.row,r.amount,r.score,r.label,r.review,r.threshold]),original)
+ assert.deepEqual(Array.from(risk,r=>[r.queued,r.queue_priority]),[['true','1'],['true','2'],['false','']])
+ for(const invalid of [0,1.5,10001,NaN]){
+  set(invalid)
+  assert.equal(a.element('#queueSave').disabled,true)
+  assert.equal(a.element('#verified').textContent,'')
+  assert.match(a.element('#batch').innerHTML,/Navbat noma’lum/)
+  risk=(await a.exported('#download')).rows
+  assert.ok(risk.every(r=>r.queued===''&&r.queue_priority===''&&r.queue_capacity===''))
+  assert.deepEqual(Array.from(risk,r=>[r.row,r.amount,r.score,r.label,r.review,r.threshold]),original)
+ }
+ set(1);a.element('#restore').onclick()
+ risk=(await a.exported('#download')).rows
+ assert.deepEqual(Array.from(risk,r=>[r.review,r.queued]),[['true','true'],['false','false'],['false','false']])
+ await a.upload(file(m.cols.join(',')+'\r\n'+m.cols.map(k=>rows[1][k]).join(',')))
+ risk=(await a.exported('#download')).rows
+ assert.equal(risk[0].label,undefined);assert.equal(risk[0].queued,'true')
+})

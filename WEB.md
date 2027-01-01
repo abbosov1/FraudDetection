@@ -10,6 +10,8 @@ The single-transaction score and feature contributions are cleared as soon as an
 
 The default/restored active cutoff is the exact stored historical validation threshold. The custom slider is rounded to its 0.001 step and is inactive until moved or expressly applied with its button. Both displayed decisions and risk/queue exports use the displayed active cutoff, not the inactive slider value.
 
+In `risk.csv`, the legacy `review` field still means score at or above the active cutoff, not actual selection. `queued`, `queue_priority` and `queue_capacity` record the current capacity-limited selection; priority is blank for nonselected rows. Invalid capacity leaves those three fields blank and disables the queue export. `queue.csv` records the same capacity with the selected row priority. Scores, ranking, cutoff, historical metrics and original logical CSV row numbers are unchanged.
+
 ## Run the web app
 
 Python 3.11+ and curl are sufficient. Run from the repository root.
