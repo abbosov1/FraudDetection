@@ -25,4 +25,5 @@ jobs:
         run: |
           python -m pip install playwright==1.62.0
           git fetch --no-tags --depth=1 origin 3760aeb87d80ee711698e0fdfec9a986a489fc66
+          git fetch --no-tags --depth=1 origin 45ae392c1ddcdbc3ea828e2d6dc7ac60c65e46fa
           python verify_threshold_browser.py
