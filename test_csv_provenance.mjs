@@ -265,16 +265,16 @@ test('risk export distinguishes threshold eligibility from actual capacity-limit
  const set=v=>{cap.valueAsNumber=v;cap.oninput()}
  set(1)
  let risk=(await a.exported('#download')).rows,queue=(await a.exported('#queueSave')).rows
- assert.deepEqual(risk.map(r=>[r.row,r.review,r.queued,r.queue_priority,r.queue_capacity]),[['4','true','true','1','1'],['3','true','false','','1'],['1','false','false','','1']])
- assert.deepEqual(queue.map(r=>[r.row,r.priority,r.queue_capacity]),[['4','1','1']])
+ assert.deepEqual(Array.from(risk,r=>[r.row,r.review,r.queued,r.queue_priority,r.queue_capacity]),[['4','true','true','1','1'],['3','true','false','','1'],['1','false','false','','1']])
+ assert.deepEqual(Array.from(queue,r=>[r.row,r.priority,r.queue_capacity]),[['4','1','1']])
  assert.match(a.element('#batch').innerHTML,/Navbatda · 1/)
  assert.match(a.element('#batch').innerHTML,/Chegaraga yetdi · sig‘madi/)
- const original=risk.map(r=>[r.row,r.amount,r.score,r.label,r.review,r.threshold])
+ const original=Array.from(risk,r=>[r.row,r.amount,r.score,r.label,r.review,r.threshold])
  set(2)
  risk=(await a.exported('#download')).rows;queue=(await a.exported('#queueSave')).rows
- assert.deepEqual(queue.map(r=>[r.row,r.priority,r.queue_capacity]),[['4','1','2'],['3','2','2']])
- assert.deepEqual(risk.map(r=>[r.row,r.amount,r.score,r.label,r.review,r.threshold]),original)
- assert.deepEqual(risk.map(r=>[r.queued,r.queue_priority]),[['true','1'],['true','2'],['false','']])
+ assert.deepEqual(Array.from(queue,r=>[r.row,r.priority,r.queue_capacity]),[['4','1','2'],['3','2','2']])
+ assert.deepEqual(Array.from(risk,r=>[r.row,r.amount,r.score,r.label,r.review,r.threshold]),original)
+ assert.deepEqual(Array.from(risk,r=>[r.queued,r.queue_priority]),[['true','1'],['true','2'],['false','']])
  for(const invalid of [0,1.5,10001,NaN]){
   set(invalid)
   assert.equal(a.element('#queueSave').disabled,true)
@@ -282,11 +282,11 @@ test('risk export distinguishes threshold eligibility from actual capacity-limit
   assert.match(a.element('#batch').innerHTML,/Navbat noma’lum/)
   risk=(await a.exported('#download')).rows
   assert.ok(risk.every(r=>r.queued===''&&r.queue_priority===''&&r.queue_capacity===''))
-  assert.deepEqual(risk.map(r=>[r.row,r.amount,r.score,r.label,r.review,r.threshold]),original)
+  assert.deepEqual(Array.from(risk,r=>[r.row,r.amount,r.score,r.label,r.review,r.threshold]),original)
  }
  set(1);a.element('#restore').onclick()
  risk=(await a.exported('#download')).rows
- assert.deepEqual(risk.map(r=>[r.review,r.queued]),[['true','true'],['false','false'],['false','false']])
+ assert.deepEqual(Array.from(risk,r=>[r.review,r.queued]),[['true','true'],['false','false'],['false','false']])
  await a.upload(file(m.cols.join(',')+'\r\n'+m.cols.map(k=>rows[1][k]).join(',')))
  risk=(await a.exported('#download')).rows
  assert.equal(risk[0].label,undefined);assert.equal(risk[0].queued,'true')
