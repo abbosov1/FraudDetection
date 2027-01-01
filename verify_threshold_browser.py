@@ -29,7 +29,7 @@ assert CUSTOM <= SCORE < HISTORICAL
 
 def blob(data):return sha1(b"blob %d\0"%len(data)+data).hexdigest()
 
-def run(browser, app, candidate):
+def run(browser, app, candidate, provenance=False):
     page=browser.new_page(accept_downloads=True)
     errors=[]
     page.on("pageerror",lambda exc:errors.append(str(exc)))
@@ -86,6 +86,10 @@ def run(browser, app, candidate):
             assert {int(r["row"]):r["review"] for r in risk}=={1:"false",2:str(flag).lower(),3:"true"}
             expect(page.locator("#batch")).to_contain_text(f"3 qatordan {2 if flag else 1} tasi")
             expect(page.locator("#verified")).to_contain_text(f"Navbatda topildi {2 if flag else 1} / 2")
+            if provenance:
+                assert all(r["queue_capacity"]=="25" for r in risk+queue)
+                selected={r["row"]:r["priority"] for r in queue}
+                assert all(r["queued"]==str(r["row"] in selected).lower() and r["queue_priority"]==selected.get(r["row"],"") for r in risk)
             assert page.locator("#summary .big").inner_text()==score_text
             assert page.locator("#importance").inner_html()==factors
             expect(page.locator("#summary")).to_contain_text("Tekshiruvga ajrating" if flag else "Chegaradan past")
@@ -126,6 +130,42 @@ def run(browser, app, candidate):
         assert exported("#download")==exact["risk"] and exported("#queueSave")==exact["queue"]
         page.locator("#safe").click()
         expect(page.locator("#summary .big")).to_have_text("0,00059")
+        if candidate:
+            # At custom cut two rows are eligible. Capacity controls actual queue
+            # membership, never the original score or threshold-review field.
+            page.locator("#apply-limit").click()
+            capacity=page.locator("#capacity")
+            for cap in (1,2):
+                capacity.fill(str(cap))
+                risk=exported("#download");queue=exported("#queueSave")
+                selected={r["row"]:r["priority"] for r in queue}
+                assert len(queue)==cap
+                assert [int(r["row"]) for r in queue]==[3,2][:cap]
+                if provenance:
+                    assert all(r["queue_capacity"]==str(cap) for r in risk+queue)
+                    assert all(r["queued"]==str(r["row"] in selected).lower() and r["queue_priority"]==selected.get(r["row"],"") for r in risk)
+                else:
+                    assert all("queued" not in r and "queue_capacity" not in r and "queue_priority" not in r for r in risk+queue)
+                    assert sum(r["review"]=="true" for r in risk)==2
+                assert [{k:v for k,v in r.items() if not k.startswith("queue") } for r in risk]==[{k:v for k,v in r.items() if not k.startswith("queue")} for r in custom["risk"]]
+                if provenance:
+                    expect(page.locator("#batch")).to_contain_text("Navbatda · 1")
+                    if cap==1:expect(page.locator("#batch")).to_contain_text("Chegaraga yetdi · sig‘madi")
+                else:expect(page.locator("#batch")).to_contain_text("3 qatordan 2 tasi tekshiruvga ajratildi")
+            for invalid in ("","0","1.5","10001"):
+                capacity.fill(invalid)
+                expect(page.locator("#queueSave")).to_be_disabled()
+                expect(page.locator("#verified")).to_be_empty()
+                risk=exported("#download")
+                if provenance:
+                    expect(page.locator("#batch")).to_contain_text("Navbat noma’lum")
+                    assert all(r["queued"]==r["queue_priority"]==r["queue_capacity"]=="" for r in risk)
+                else:assert all("queued" not in r for r in risk)
+                assert [r["review"] for r in risk]==[r["review"] for r in custom["risk"]]
+            capacity.fill("1")
+            assert len(exported("#queueSave"))==1
+            page.locator("#restore").click()
+            assert [int(r["row"]) for r in exported("#queueSave")]==[3]
         assert not errors,errors
         return {"exact":exact,"custom":custom,"other":other,"score_text":score_text,"factors":factors}
     finally:page.close()
@@ -133,14 +173,20 @@ def run(browser, app, candidate):
 if __name__=="__main__":
     old=subprocess.check_output(["git","show",BASE+":webapp/app.js"],cwd=ROOT)
     assert blob(old)==OLD_APP
+    prior=subprocess.check_output(["git","show","45ae392c1ddcdbc3ea828e2d6dc7ac60c65e46fa:webapp/app.js"],cwd=ROOT)
+    assert blob(prior)=="197bcf27b16d24c59327b4a052629c531bc616d1"
     assert blob((WEB/"model.json").read_bytes())==FIX["model_blob"]
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel="chrome",headless=True)
         try:
             before=run(browser,old,False)
-            after=run(browser,(WEB/"app.js").read_bytes(),True)
-            assert before==after
+            baseline=run(browser,prior,True)
+            after=run(browser,(WEB/"app.js").read_bytes(),True,True)
+            for state in ("exact","custom","other"):
+                for kind in ("risk","queue"):
+                    after[state][kind]=[{k:v for k,v in r.items() if not k.startswith("queue")} for r in after[state][kind]]
+            assert before==baseline==after
         finally:browser.close()
     print(json.dumps({"synthetic_score":SCORE,"native_slider_initial":CUSTOM,"active_historical":HISTORICAL,
       "active_custom":CUSTOM,"old_new_equal_scores_factors_and_exports_at_equal_cut":True,
-      "default_queue_rows":[3],"custom_queue_rows":[3,2],"reset_default_exact":True,"dirty_single_stays_pending":True}))
+      "default_queue_rows":[3],"custom_queue_rows":[3,2],"reset_default_exact":True,"dirty_single_stays_pending":True,"native_capacity_provenance":True,"invalid_capacity_blank":True}))
