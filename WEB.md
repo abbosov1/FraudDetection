@@ -12,6 +12,8 @@ The default/restored active cutoff is the exact stored historical validation thr
 
 In `risk.csv`, the legacy `review` field still means score at or above the active cutoff, not actual selection. `queued`, `queue_priority` and `queue_capacity` record the current capacity-limited selection; priority is blank for nonselected rows. Invalid capacity leaves those three fields blank and disables the queue export. `queue.csv` records the same capacity with the selected row priority. Scores, ranking, cutoff, historical metrics and original logical CSV row numbers are unchanged.
 
+If capacity splits a group of **exactly equal** eligible scores, the UI reports group size and available slots. Original logical CSV record order is the deterministic tie-breaker, never `Class`; equal rounded display values are not a tie. Both exports append the queue-wide `queue_boundary_tied` flag, `queue_boundary_score`, `queue_boundary_candidates`, and `queue_boundary_slots`. A valid queue without a split has `false` and blank details; invalid capacity leaves all four blank. These fields describe the current queue, not verified fraud outcomes or an uncertainty estimate. Reordering otherwise identical tied records can change historical precision/recall at a fixed capacity without changing model scores.
+
 ## Run the web app
 
 Python 3.11+ and curl are sufficient. Run from the repository root.

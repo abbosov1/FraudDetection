@@ -37,3 +37,15 @@ export function review(ranked,cut,capacity) {
     falseAlarms:take.length-found,precision:take.length?found/take.length:null,
     recall:positives?found/positives:null}}
 }
+
+// Only a capacity cut through an exact eligible score group is a boundary tie.
+// Both arrays are already ordered by rankRows; labels are never consulted.
+export function queueBoundary(hits,take) {
+  const k=take.length
+  if(!k || k>=hits.length || hits[k-1].score!==hits[k].score)return null
+  const score=hits[k].score
+  let first=k-1,last=k+1
+  while(first>0&&hits[first-1].score===score)first--
+  while(last<hits.length&&hits[last].score===score)last++
+  return {score,candidates:last-first,slots:k-first}
+}
