@@ -291,3 +291,35 @@ test('risk export distinguishes threshold eligibility from actual capacity-limit
  risk=(await a.exported('#download')).rows
  assert.equal(risk[0].label,undefined);assert.equal(risk[0].queued,'true')
 })
+
+test('exact tied boundary warning and CSV receipt follow real queue and upload lifecycle',async()=>{
+ const a=await app(),cap=a.element('#capacity'),warning=a.element('#boundary-tie')
+ const set=v=>{cap.valueAsNumber=v;cap.oninput()}
+ const fixture=(first,second)=>head+'\r\n'+pack({...rows[1],Class:first})+'\r\n\r\n'+pack({...rows[1],Class:second})+'\r\n'+pack({...rows[0],Class:1})
+ set(1);await a.upload(file(fixture(0,1)))
+ assert.match(warning.textContent,/aynan teng 2 ta ball.*1 ta joy/)
+ assert.match(a.element('#verified').textContent,/Precision 0%/)
+ const before=(await a.exported('#download')).rows
+ let queue=(await a.exported('#queueSave')).rows
+ assert.equal(queue[0].row,'1')
+ assert.deepEqual(Array.from(before,r=>[r.queue_boundary_tied,r.queue_boundary_candidates,r.queue_boundary_slots,r.queue_boundary_score]),Array.from(before,()=>['true','2','1',before[0].score]))
+ assert.equal(queue[0].queue_boundary_tied,'true')
+ await a.upload(null);assert.match(warning.textContent,/aynan teng/)
+ await a.upload(file(fixture(1,0)))
+ const after=(await a.exported('#download')).rows
+ assert.deepEqual(Array.from(before,r=>[r.row,r.score,r.review,r.queued]),Array.from(after,r=>[r.row,r.score,r.review,r.queued]))
+ assert.match(a.element('#verified').textContent,/Precision 100%/)
+ set(2);assert.equal(warning.textContent,'')
+ assert.ok((await a.exported('#download')).rows.every(r=>r.queue_boundary_tied==='false'&&r.queue_boundary_score===''&&r.queue_boundary_candidates===''&&r.queue_boundary_slots===''))
+ set(NaN);assert.equal(warning.textContent,'')
+ assert.ok((await a.exported('#download')).rows.every(r=>r.queue_boundary_tied===''&&r.queue_boundary_score===''&&r.queue_boundary_candidates===''&&r.queue_boundary_slots===''))
+ set(1);assert.match(warning.textContent,/aynan teng/)
+ const stale=deferred(),pending=a.upload(stale.file);assert.equal(warning.textContent,'')
+ await a.upload(file(simple(rows[1])));stale.resolve(fixture(1,0));await pending
+ assert.equal(warning.textContent,'')
+ await a.upload(file(fixture(1,'')));assert.equal(warning.textContent,'')
+ assert.equal(a.element('#download').hidden,true)
+ const unlabel=m.cols.join(',')+'\r\n'+[rows[1],rows[1]].map(r=>m.cols.map(k=>r[k]).join(',')).join('\r\n')
+ await a.upload(file(unlabel));assert.match(warning.textContent,/aynan teng/)
+ assert.equal(a.element('#verified').textContent,'')
+})
