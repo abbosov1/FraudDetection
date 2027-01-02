@@ -166,6 +166,36 @@ def run(browser, app, candidate, provenance=False):
             assert len(exported("#queueSave"))==1
             page.locator("#restore").click()
             assert [int(r["row"]) for r in exported("#queueSave")]==[3]
+        if provenance:
+            # Exact identical model inputs with opposing historical labels.
+            def upload_tie(first,second):
+                stream=io.StringIO(newline="")
+                writer=csv.DictWriter(stream,fieldnames=COLS+["Class"])
+                writer.writeheader()
+                writer.writerow(dict(ROWS[2],Class=first))
+                stream.write("\r\n")
+                writer.writerow(dict(ROWS[2],Class=second))
+                writer.writerow(dict(ROWS[0],Class=1))
+                page.locator("#file").set_input_files({"name":"tie.csv","mimeType":"text/csv","buffer":stream.getvalue().encode()})
+                expect(page.locator("#notice")).to_have_text("CSV tekshirildi.")
+            upload_tie(0,1)
+            capacity.fill("1")
+            expect(page.locator("#boundary-tie")).to_contain_text("aynan teng 2 ta ball")
+            expect(page.locator("#verified")).to_contain_text("Precision 0%")
+            a=exported("#download");q=exported("#queueSave")
+            assert [int(r["row"]) for r in q]==[1]
+            assert all(r["queue_boundary_tied"]=="true" and r["queue_boundary_candidates"]=="2" and r["queue_boundary_slots"]=="1" and abs(float(r["queue_boundary_score"])-MODEL["expected"][1])<1e-12 for r in a+q)
+            upload_tie(1,0)
+            expect(page.locator("#verified")).to_contain_text("Precision 100%")
+            b=exported("#download")
+            assert [{k:v for k,v in r.items() if k!="label"} for r in a]==[{k:v for k,v in r.items() if k!="label"} for r in b]
+            capacity.fill("2")
+            expect(page.locator("#boundary-tie")).to_be_empty()
+            assert all(r["queue_boundary_tied"]=="false" and r["queue_boundary_slots"]=="" for r in exported("#download"))
+            capacity.fill("0")
+            expect(page.locator("#boundary-tie")).to_be_empty()
+            assert all(r["queue_boundary_tied"]==r["queue_boundary_score"]==r["queue_boundary_candidates"]==r["queue_boundary_slots"]=="" for r in exported("#download"))
+            print("Native tied boundary: pinned model duplicate score, row-order swap, exact selection and CSV receipt; fully fitting and invalid capacity controls passed.")
         assert not errors,errors
         return {"exact":exact,"custom":custom,"other":other,"score_text":score_text,"factors":factors}
     finally:page.close()
